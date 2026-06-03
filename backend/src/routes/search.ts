@@ -6,12 +6,22 @@ export const searchRouter = Router();
 
 searchRouter.get("/", requireAuth, async (req, res) => {
   const q = String(req.query.q || "");
-  const rows = await prisma.$queryRawUnsafe(
-    "SELECT RepairOrder.id, RepairOrder.title, RepairOrder.description, RepairOrder.status, RepairOrder.totalPrice, Vehicle.plateNumber FROM RepairOrder LEFT JOIN Vehicle ON Vehicle.id = RepairOrder.vehicleId WHERE RepairOrder.title LIKE '%" +
-      q +
-      "%' OR RepairOrder.description LIKE '%" +
-      q +
-      "%' ORDER BY RepairOrder.createdAt DESC"
+  const orders = await prisma.repairOrder.findMany({
+    where: {
+      ...(req.user!.isAdmin ? {} : { userId: req.user!.id }),
+      OR: [{ title: { contains: q } }, { description: { contains: q } }]
+    },
+    include: { vehicle: { select: { plateNumber: true } } },
+    orderBy: { createdAt: "desc" }
+  });
+  res.json(
+    orders.map((order) => ({
+      id: order.id,
+      title: order.title,
+      description: order.description,
+      status: order.status,
+      totalPrice: order.totalPrice,
+      plateNumber: order.vehicle?.plateNumber ?? null
+    }))
   );
-  res.json(rows);
 });

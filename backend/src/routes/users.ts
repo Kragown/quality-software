@@ -1,20 +1,23 @@
 import { Router } from "express";
 import { prisma } from "../lib/prisma.js";
-import { requireAuth } from "../middleware/auth.js";
+import { pickAllowedFields, profileUpdateFields, publicUserSelect } from "../lib/pickFields.js";
+import { canAccessResource, requireAdmin, requireAuth } from "../middleware/auth.js";
 
 export const usersRouter = Router();
 
-usersRouter.get("/", requireAuth, async (_req, res) => {
+usersRouter.get("/", requireAuth, requireAdmin, async (_req, res) => {
   const users = await prisma.user.findMany({
+    select: publicUserSelect,
     orderBy: { createdAt: "desc" }
   });
   res.json(users);
 });
 
-usersRouter.get("/:id", requireAuth, async (req, res) => {
+usersRouter.get("/:id", requireAuth, requireAdmin, async (req, res) => {
   const user = await prisma.user.findUnique({
     where: { id: Number(req.params.id) },
-    include: {
+    select: {
+      ...publicUserSelect,
       vehicles: true,
       orders: { include: { vehicle: true } }
     }
@@ -27,9 +30,17 @@ usersRouter.get("/:id", requireAuth, async (req, res) => {
 });
 
 usersRouter.put("/:id", requireAuth, async (req, res) => {
+  const userId = Number(req.params.id);
+  if (!canAccessResource(userId, req.user!)) {
+    res.status(403).json({ message: "Forbidden" });
+    return;
+  }
+
+  const data = pickAllowedFields(req.body, profileUpdateFields);
   const user = await prisma.user.update({
-    where: { id: Number(req.params.id) },
-    data: req.body
+    where: { id: userId },
+    data,
+    select: publicUserSelect
   });
   res.json(user);
 });

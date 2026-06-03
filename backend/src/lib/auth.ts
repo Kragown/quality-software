@@ -7,12 +7,25 @@ export type AuthUser = {
   isAdmin: boolean;
 };
 
-const secret = process.env.JWT_SECRET || "garagehub-secret";
+function getSecret() {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error("JWT_SECRET is required");
+  }
+  return secret;
+}
 
 export function signToken(user: AuthUser) {
-  return jwt.sign(user, secret, { expiresIn: "7d" });
+  return jwt.sign(user, getSecret(), { expiresIn: "7d" });
 }
 
 export function verifyToken(token: string) {
-  return jwt.verify(token, secret) as AuthUser;
+  return jwt.verify(token, getSecret()) as AuthUser;
 }
+
+export const tokenCookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "strict" as const,
+  maxAge: 7 * 24 * 60 * 60 * 1000
+};
